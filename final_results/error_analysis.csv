@@ -1,0 +1,11 @@
+Example,Error Type,Possible Cause,Filename
+1,Wrong Class,Unusual hand angle,-n-e-17-12-2026-20-31-3_jpg.rf.8e59a11151d338b45c5581f2f8a49bf4.jpg
+2,False Negative,Low contrast and shadow,-n-e-17-12-2026-20-43-2_jpg.rf.db47b30bb8df8173290d31fb5846bfee.jpg
+3,Wrong Class,Low lighting and finger position,-n-e-17-12-2026-20-23-3_jpg.rf.2f62452894e5b8e1a3e50e9a542872c0.jpg
+4,Wrong Class,Unusual viewing angle,-n-e-17-12-2026-20-44_jpg.rf.161ea956e791252ffc55fac6249acc1c.jpg
+5,False Negative,Complex background,-n-e-17-12-2026-20-44-2_jpg.rf.491546ba2a8a081e300b91ed22dee83a.jpg
+6,False Positive,Background confusion,-n-e-17-12-2026-20-26-2_jpg.rf.2936e08f7f53ffafe4862d181407279e.jpg
+7,False Positive,Non-target gesture,-n-e-17-12-2026-20-34_jpg.rf.ab5158de2234e0a0fa10e6de473c8638.jpg
+8,False Negative,Poor lighting,-n-e-17-12-2026-20-36-5_jpg.rf.78cf959e00d67072fbe54b766cbfca90.jpg
+9,False Positive,Non-target gesture,-n-e-17-12-2026-20-43-6_jpg.rf.15d15d0541f89508d94a1c7f77e02ab2.jpg
+10,Localization Error,Bounding box too large,-n-e-17-12-2026-20-36_jpg.rf.22cad996b28128366db40e071d1a74d4.jpg

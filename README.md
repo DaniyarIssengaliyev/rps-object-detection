@@ -1,365 +1,89 @@
-# Rock Paper Scissors Object Detection — YOLO26n
+# Rock, Paper, Scissors detection with YOLO26n
 
-**Course:** CSCI1409 Deep Learning  
-**Project:** Bonus Project — Train an Object Detector
+**Daniyar Issengaliyev · KBTU · CSCI1409 Deep Learning · Final project, Option B**
 
-## 1. Project Overview
+Does increasing the input size from 640 to 800 pixels help a detector recognize hand gestures on webcam photos? On 80 photos I collected, mean mAP@0.5 rose from **68.57% to 69.16%**. The 800-pixel model improved on only one of three paired seeds. The gain was small compared with the variation across runs.
 
-This project uses a pretrained YOLO26n model to detect three hand gestures: **Paper, Rock, and Scissors**.
+[Training notebook](RPS_Final_Colab.ipynb) · [One-cell demo](demo.ipynb) · [Six checkpoints](final_checkpoints/) · [Experiment log](final_results/experiment_log.csv) · [Test set](final_test_set/test/)
 
-The main goal is to fine-tune an object detection model, compare two training experiments, and evaluate the selected model on unseen test images.
+## Reproduce the test scores
 
-Two experiments were conducted:
+Run these commands from the repository root. The local demo and metric script ran on macOS with Python 3.14.7. The [pinned packages](requirements.txt) describe that environment.
 
-- **Baseline:** 25 training epochs
-- **Experiment:** 35 training epochs
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python recompute_map.py
+```
 
-Both models were trained using the same dataset, pretrained weights, and hyperparameters. The only intentional change was the number of training epochs.
+The last command reads the 80 image names, [manual labels](final_test_set/test/labels/), [saved predictions](test_predictions/) and [validation thresholds](thresholds.json). It runs on CPU without loading any model. For scoring alone, the only external packages needed are NumPy and pandas. Expected output includes 60 objects, 20 negative images and mean mAP50 values of 0.6857 and 0.6916.
 
-The model was selected using validation mAP@0.50 and evaluated on the test dataset.
+## Try a new photo
 
-The project was originally developed on a MacBook and reproduced in Google Colab using an NVIDIA Tesla T4 GPU.
+Open [demo.ipynb](demo.ipynb) in VS Code with the Jupyter extension. Select the Python kernel from `.venv` and run the single cell. It reads [demo.jpg](demo.jpg), draws boxes and prints the class and confidence. Change the source path to try a new image outside the test set.
 
-## 2. Dataset
+The [demo weights](models/best.pt) match the 800-pixel checkpoint with seed 0. This run had the highest validation F1 (0.98). Its threshold is 0.435. The sample photo produced Scissors with a score of 0.7799, so raising the threshold to 0.90 would hide that box.
 
-**Source:** [Rock Paper Scissors Detection — Roboflow Universe, Version 44](https://universe.roboflow.com/team-roboflow/rock-paper-scissors-detection/dataset/44)
+## Data and labeling rules
 
-The dataset contains images of people showing hand gestures in different environments.
+I used [Rock Paper Scissors v44 on Roboflow](https://universe.roboflow.com/team-roboflow/rock-paper-scissors-detection/dataset/44). I moved eight video frames and their labels into training to keep two known video sources together. The corrected split contained 601 training images, 148 validation images and 76 public test images. I excluded the last 76 from the final evaluation. A SHA-256 check found no identical files across public splits. A visual similarity check flagged 199 candidate pairs, which were not all manually verified.
 
-### Classes
+I took 80 photos with a MacBook webcam in different rooms, lighting conditions and hand positions. I manually drew boxes in Roboflow and committed the [personal test set](final_test_set/) before training (commit `6df6ad1`). All 80 photos stayed in the test split.
 
-| Class ID | Class Name |
-|---|---|
-| 0 | Paper |
-| 1 | Rock |
-| 2 | Scissors |
+| ID | Gesture | Labeling rule | Photos | Example |
+|---|---|---|---:|---|
+| 0 | Paper | Open hand with extended fingers | 20 | [Photo](final_test_set/test/images/-n-e-17-12-2026-20-22-2_jpg.rf.4340086b4976e8b8654182b932adbea0.jpg) · [Label](final_test_set/test/labels/-n-e-17-12-2026-20-22-2_jpg.rf.4340086b4976e8b8654182b932adbea0.txt) |
+| 1 | Rock | Closed fist | 20 | [Photo](final_test_set/test/images/-n-e-17-12-2026-20-20-4_jpg.rf.f95b8534824daaa2c86e4bf222683b0a.jpg) · [Label](final_test_set/test/labels/-n-e-17-12-2026-20-20-4_jpg.rf.f95b8534824daaa2c86e4bf222683b0a.txt) |
+| 2 | Scissors | Index and middle fingers extended in a V | 20 | [Photo](final_test_set/test/images/-n-e-17-12-2026-20-20-2_jpg.rf.ea69785abccc99502c3def0fea33661c.jpg) · [Label](final_test_set/test/labels/-n-e-17-12-2026-20-20-2_jpg.rf.ea69785abccc99502c3def0fea33661c.txt) |
+| None | Negative | Thumbs-up with no target gesture. Leave the label file empty | 20 | [Photo](final_test_set/test/images/-n-e-17-12-2026-20-18-2_jpg.rf.ae8fa0456a1d37d25dfa9fab81083e7b.jpg) · [Label](final_test_set/test/labels/-n-e-17-12-2026-20-18-2_jpg.rf.ae8fa0456a1d37d25dfa9fab81083e7b.txt) |
 
-### Dataset Statistics
+Draw a tight box from the wrist to the fingertips, excluding the forearm. Use the visible finger position to distinguish a rotated gesture. If a pose is unclear, review the original before assigning a class. A thumbs-up does not count as a fist. Each YOLO label row stores `class_id center_x center_y width height`, with coordinates normalized by image width and height.
 
-The original dataset contains 825 images. After checking the data splits, eight images from two shared video sources were moved into the training set to reduce possible data leakage.
+## Training and validation
 
-| Split | Images | Annotated Objects |
-|---|---:|---:|
-| Train | 601 | 430 |
-| Validation | 148 | 105 |
-| Test | 76 | 64 |
-| **Total** | **825** | **599** |
+The [Colab notebook](RPS_Final_Colab.ipynb) contains the original experiment and saved outputs. For review, use the scoring command above. **Run all repeats training and writes test predictions.** Keep the submitted predictions unchanged.
 
-Some images have empty annotation files and are treated as background examples.
+To reproduce training in a separate workspace, use a T4 runtime and run sections 1 and 2. Supply the authorized v44 ZIP with the top-level folder `Rock Paper Scissors/` when prompted. The original setup used Python 3.13.18, PyTorch 2.14.1+cu130 and Ultralytics 8.4.212. Each run started from `yolo26n.pt` and used 25 epochs, a batch size of 16 and automatic optimizer selection. The same seed pairs were used at both sizes. Input size changed during both training and inference.
 
-### Annotation Format
+Section 3 plots the mean training and validation losses across the three seeds. Classification loss fell quickly in the first five epochs. Validation box loss ended near 1.22 for both sizes, while training box loss reached about 1.0. Section 4 shows the validation F1 curves used to choose each confidence threshold.
 
-The dataset uses the YOLO bounding-box annotation format.
+![Mean training and validation loss for both image sizes](final_results/loss_curves.png)
 
-Each annotation is stored in a `.txt` file with the following structure:
+## Results on the personal test set
 
-`class_id x_center y_center width height`
+Each seed links to its trained weights. The last column gives the mean and sample standard deviation across three seeds, in percentage points.
 
-The bounding-box coordinates are normalized between 0 and 1.
+| Input | Seed 0 mAP50 | Seed 1 mAP50 | Seed 2 mAP50 | Mean precision | Mean recall | mAP50 mean ± SD |
+|---|---:|---:|---:|---:|---:|---:|
+| 640 px | [70.61%](final_checkpoints/imgsz640_seed0.pt) | [69.52%](final_checkpoints/imgsz640_seed1.pt) | [65.60%](final_checkpoints/imgsz640_seed2.pt) | 61.72% | 65.00% | 68.57 ± 2.63 |
+| 800 px | [69.24%](final_checkpoints/imgsz800_seed0.pt) | [66.95%](final_checkpoints/imgsz800_seed1.pt) | [71.29%](final_checkpoints/imgsz800_seed2.pt) | 67.51% | 63.89% | 69.16 ± 2.17 |
 
-The notebook includes examples of images with ground-truth bounding boxes and checks for missing or incorrect annotations.
+The 800-pixel runs took 6.24 minutes on average, compared with 4.84 minutes at 640. Mean recall fell by 1.11 percentage points. The extra training time produced no consistent improvement across seeds.
 
-### Data Split and Quality Checks
+### How the metrics work
 
-The dataset was checked for missing labels, corrupted files, and possible duplicate images.
+I selected each confidence threshold by maximizing validation F1, then kept it fixed for test precision and recall. The script pools true positives, false positives and missed objects across classes. For example, 800 px with seed 0 produced 40 TP, 24 FP and 20 FN. Precision was 40/64 = 62.50% and recall was 40/60 = 66.67%.
 
-Frames from the following video sources were moved into the training split:
+For mAP@0.5, I saved predictions down to confidence 0.001. The script ranks boxes by confidence within each class. A match requires an unused reference box of the same class on the same image with IoU of at least 0.50. It averages interpolated precision at 101 recall levels per class, then averages AP over the three classes.
 
-- `Cool-Video-of-Ocean-Fish-Swimming`
-- `GMT20210709-195148_Recording_640x360`
+[Per-run metrics](test_results.csv) · [Summary statistics](test_summary.csv) · [Scoring script](recompute_map.py)
 
-After this adjustment, SHA-256 checks did not identify exact duplicates across splits.
+## Error analysis
 
-A dHash analysis identified 199 potential near-duplicate pairs across different splits. These candidates were not fully verified manually, so possible similarity between training and evaluation images remains a limitation.
+The 800-pixel, seed 0 model made at least one error on 30 images. The [ten reviewed examples](final_results/error_analysis.csv) illustrate four patterns. The suggested causes are visual observations and may overlap.
 
-The split correction is deterministic, and the training random seed was set to `42`.
-
-### Dataset Usage
-
-The downloaded Roboflow export contains `license: Private` in its `data.yaml`.
-
-For this reason, the dataset images and ZIP archive are not included in the public GitHub repository. Users must obtain an authorized copy of version 44 from the original source. Redistribution requires permission from the dataset owner.
-
-## 3. Project Structure
-
-The main project files are:
-
-- `RPS_Detection_Colab.ipynb` — complete Google Colab notebook
-- `README.md` — project documentation
-- `requirements.txt` — required Python libraries
-- `.gitignore` — files excluded from Git
-- `checkpoints/` — trained model weights
-- `results/` — evaluation results, plots, and prediction examples
-
-The `checkpoints/` folder contains:
-
-- `baseline_best.pt` — model trained for 25 epochs
-- `experiment_35epochs_best.pt` — model trained for 35 epochs
-
-Training also generates configuration files, logs, and learning curves in:
-
-- `runs/detect/results/training/baseline/`
-- `runs/detect/results/training/experiment_35epochs/`
-
-The original dataset must be downloaded separately.
-
-## 4. How to Run in Google Colab
-
-[**Open in Google Colab**](https://colab.research.google.com/github/DaniyarIssengaliyev/rps-object-detection/blob/main/RPS_Detection_Colab.ipynb)
-
-### Instructions
-
-1. Open the notebook using the link above.
-2. Select **Runtime → Change runtime type → T4 GPU**.
-3. Obtain the original Rock Paper Scissors dataset ZIP, version 44, in Roboflow YOLO26 format.
-4. Click **Runtime → Run all**.
-5. Upload the original dataset ZIP when the notebook requests it.
-6. The notebook will install dependencies, extract the dataset, correct paths, and prepare the data splits.
-7. It will train the baseline and experimental models if their checkpoints are missing.
-8. The models will be compared on the validation set, and the better model by mAP@0.50 will be selected for testing.
-9. The notebook will display predictions, analyze failure cases, and export the model checkpoints and results.
-
-At the end, download the generated `rps_results_and_checkpoints.zip` archive before the Colab session ends.
-
-The notebook uses existing checkpoints when available instead of retraining them unnecessarily.
-
-The final test evaluation should only be performed after choosing the model using validation results. Test results should not be used to change training settings.
-
-### Dependencies
-
-The project uses Python, PyTorch, Ultralytics YOLO, pandas, matplotlib, Pillow, and PyYAML.
-
-The exact versions of the main Python libraries are specified in `requirements.txt`.
-
-Google Colab uses its installed CUDA-compatible PyTorch version.
-
-## 5. Training Configuration
-
-The pretrained **YOLO26n** detector was selected because it is lightweight and suitable for a small object detection dataset.
-
-| Parameter | Baseline | Experiment |
+| Examples | Observed error | Possible explanation |
 |---|---|---|
-| Model | YOLO26n | YOLO26n |
-| Initial weights | `yolo26n.pt` | `yolo26n.pt` |
-| Optimizer | SGD | SGD |
-| Learning rate | 0.01 | 0.01 |
-| Image size | 640 × 640 | 640 × 640 |
-| Batch size | 8 | 8 |
-| Epochs | **25** | **35** |
-| Random seed | 42 | 42 |
-| Device | Tesla T4 | Tesla T4 |
+| 1, 3, 4 | Two palms labeled Scissors and one fist labeled Paper | Hand rotation, spread fingers or poor lighting |
+| 2, 5, 8 | Missed Rock, Scissors and Paper | Shadow, background clutter or low light |
+| 6, 7, 9 | Extra Rock on a sleeve and Scissors on two thumbs-up photos | Confusion with non-target shapes |
+| 10 | Correct Paper class but IoU below 0.50 | The predicted box included the forearm |
 
-**Hypothesis:** Increasing the number of epochs from 25 to 35 may improve object detection accuracy by allowing the model to learn more from the training data.
+Green boxes show manual labels. Red boxes show predictions, including correct detections in images with an extra box.
 
-All other explicitly configured training settings were kept the same. The training learning-rate schedule also depends on the total number of epochs.
+![Ten error examples with reference and predicted boxes](final_results/error_analysis.png)
 
-## 6. Training Environment
+## Earlier bonus project
 
-| Component | MacBook | Google Colab |
-|---|---|---|
-| Python | 3.14.7 | 3.13.16 |
-| PyTorch | 2.14.0 | 2.14.1+cu130 |
-| Ultralytics | 8.4.212 | 8.4.212 |
-| Device | Apple MPS | NVIDIA Tesla T4 (CUDA) |
-
-The experiments were first performed locally and then repeated in Google Colab.
-
-The final results presented below are from the **Google Colab experiments**.
-
-Small differences between MacBook and Colab results are expected because the hardware and computation backends are different.
-
-## 7. Validation Results
-
-Both models were evaluated on the same validation dataset containing 148 images and 105 annotated objects.
-
-| Metric | Baseline (25 Epochs) | Experiment (35 Epochs) |
-|---|---:|---:|
-| Precision | **97.44%** | 96.43% |
-| Recall | **94.44%** | 93.93% |
-| mAP@0.50 | 98.36% | **98.95%** |
-| mAP@0.50:0.95 | **66.58%** | 65.86% |
-| Training Time | **6.96 min** | 9.90 min |
-
-### Comparison and Model Selection
-
-The 35-epoch model achieved a higher validation mAP@0.50:
-
-- Baseline: 98.36%
-- Experiment: 98.95%
-- Improvement: **0.59 percentage points**
-
-However, the baseline achieved slightly higher Precision, Recall, and mAP@0.50:0.95.
-
-The longer experiment also required more training time.
-
-We selected the **35-epoch model** because mAP@0.50 was our primary model selection metric.
-
-The improvement was relatively small, which suggests that additional epochs did not provide a large overall performance increase.
-
-## 8. Final Test Evaluation
-
-After selecting the 35-epoch model using validation results, its best checkpoint was evaluated once on the held-out test dataset.
-
-The test set contains **76 images and 64 annotated objects**.
-
-### Final Test Results
-
-| Metric | Result |
-|---|---:|
-| Precision | **99.29%** |
-| Recall | **87.28%** |
-| mAP@0.50 | **94.72%** |
-| mAP@0.50:0.95 | **59.45%** |
-
-### Class Recall
-
-| Class | Recall |
-|---|---:|
-| Paper | 93.6% |
-| Rock | 90.5% |
-| Scissors | 77.8% |
-
-### Metric Explanation
-
-**Precision** measures how many predicted detections are correct.
-
-**Recall** measures how many actual objects are successfully detected.
-
-**mAP@0.50** measures detection performance using an Intersection over Union (IoU) threshold of 0.50.
-
-**mAP@0.50:0.95** measures detection performance across several IoU thresholds from 0.50 to 0.95. It is a stricter evaluation metric.
-
-### Evaluation Settings
-
-- Validation and test confidence threshold: `0.001`
-- Non-Maximum Suppression (NMS) IoU threshold: `0.7`
-- Prediction visualization confidence threshold: `0.25`
-
-The NMS IoU threshold is different from the IoU thresholds used to calculate mAP.
-
-### Test Result Interpretation
-
-The model achieved very high Precision, indicating that most of its predicted detections were correct.
-
-However, Recall was lower, especially for the Scissors class.
-
-This means the model sometimes failed to detect hand gestures that were present in the images.
-
-## 9. Prediction Visualization
-
-The notebook includes five test images showing:
-
-- Predicted bounding boxes
-- Predicted class names
-- Confidence scores
-
-The selected examples include all three classes: Paper, Rock, and Scissors.
-
-The visualization is saved as:
-
-`results/evaluation/final_test/test_predictions_5.png`
-
-These examples demonstrate how the trained model detects different hand gestures in unseen images.
-
-## 10. Failure Analysis
-
-The notebook analyzes cases where the model failed to detect an annotated object.
-
-At a prediction confidence threshold of `0.25`, four test images contained missed detections. Three examples were selected for visual analysis.
-
-### Failure Case 1 — Rock
-
-The model failed to detect a closed fist.
-
-A possible reason is the hand orientation and lighting conditions. The position of the fist may also make detection more difficult.
-
-### Failure Case 2 — Scissors
-
-The model failed to detect a Scissors gesture.
-
-The hand occupies a relatively small area of the image, making the gesture harder to recognize.
-
-### Failure Case 3 — Scissors
-
-The model missed another Scissors gesture.
-
-Possible reasons include the viewing angle, background, and variation in hand appearance.
-
-These are possible explanations based on visual inspection, not experimentally confirmed causes.
-
-The failure analysis image is saved as:
-
-`results/evaluation/final_test/failure_analysis.png`
-
-### Possible Improvements
-
-Future improvements could include collecting more examples of Scissors gestures, increasing the variety of hand positions and backgrounds, and improving bounding-box annotation quality.
-
-It would also be useful to review potential near-duplicate images across data splits.
-
-## 11. Limitations
-
-The project has several limitations.
-
-**Small dataset:** The model was trained on only 825 images, which may limit its ability to generalize to different environments.
-
-**Class differences:** Scissors had the lowest Recall in the final test evaluation.
-
-**Missed detections:** The model sometimes failed to recognize gestures, especially when hands were small or appeared in unusual positions.
-
-**Possible data leakage:** The near-duplicate analysis identified candidate similar images across data splits that were not all manually verified.
-
-**Hardware differences:** Training results may vary between Apple MPS and NVIDIA CUDA, even when the same training settings and random seed are used.
-
-**Dataset access:** The downloaded export is marked Private, so the original images are not redistributed through this repository.
-
-## 12. Saved Results and Reproducibility
-
-The project saves both trained checkpoints, evaluation results, and prediction examples.
-
-The training output directories contain the Ultralytics configuration and logs generated during training, including:
-
-- `args.yaml` — training configuration
-- `results.csv` — training and validation metrics by epoch
-- `results.png` — learning curves
-- `weights/best.pt` — selected validation checkpoint
-
-The notebook also saves validation comparison plots and final test evaluation results.
-
-To reproduce the experiment, use the Google Colab notebook, download an authorized copy of the original dataset, and follow the notebook instructions.
-
-No private credentials or API keys are included in the project.
-
-## 13. Use of AI Tools
-
-ChatGPT was used to assist with planning the workflow, writing and debugging parts of the Python notebook, explaining evaluation metrics, and improving the project documentation.
-
-The experiments were executed and their outputs reviewed by the student. The final project and its results are presented as part of the individual Deep Learning assignment.
-
-## 14. Conclusion
-
-This project successfully fine-tuned a pretrained YOLO26n object detector for three Rock Paper Scissors hand gestures.
-
-Two training configurations were compared using 25 and 35 epochs.
-
-The 35-epoch model achieved the highest validation mAP@0.50 of **98.95%** and was selected for final testing.
-
-On the held-out test dataset, it achieved:
-
-- **Precision:** 99.29%
-- **Recall:** 87.28%
-- **mAP@0.50:** 94.72%
-- **mAP@0.50:0.95:** 59.45%
-
-The results show that YOLO26n can detect the three hand gestures with high accuracy on this dataset, although some objects are still missed.
-
-
-## Additional
-
-Use camera.py to apply model on your camera and try this detection in live. 
-
-## References
-
-- [Ultralytics Training Documentation](https://docs.ultralytics.com/modes/train/)
-- [Ultralytics Configuration](https://docs.ultralytics.com/usage/cfg/)
-- [Rock Paper Scissors Dataset — Roboflow Version 44](https://universe.roboflow.com/team-roboflow/rock-paper-scissors-detection/dataset/44)
+The [original notebook](RPS_Detection_Colab.ipynb), `checkpoints/`, `results/` and `camera.py` belong to the earlier 25-versus-35-epoch experiment. Its evaluation used a different test set.
